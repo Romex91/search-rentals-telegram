@@ -1,6 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AmenityKey, Listing } from "../../shared/types.js";
-import { districtOf, type Filters, type SortKey } from "../lib/filter.js";
+import {
+  districtOf,
+  type DealFilter,
+  type Filters,
+  type SortKey,
+} from "../lib/filter.js";
+
+const DEAL_OPTIONS: { value: DealFilter; label: string }[] = [
+  { value: "rent", label: "Аренда" },
+  { value: "daily", label: "Посуточно" },
+  { value: "sale", label: "Продажа" },
+  { value: "all", label: "Все" },
+];
 
 const AMENITY_LABELS: Partial<Record<AmenityKey, string>> = {
   dishwasher: "Посудомойка",
@@ -77,6 +89,20 @@ export function FiltersBar({ listings, filters, onChange, onReset }: Props) {
   return (
     <div className="filters" data-testid="filters">
       <div className="filters-row">
+        <div className="rooms-toggles" role="group" aria-label="Тип сделки">
+          {DEAL_OPTIONS.map((d) => (
+            <button
+              key={d.value}
+              type="button"
+              data-testid={`filter-deal-${d.value}`}
+              className={filters.deal === d.value ? "chip active" : "chip"}
+              onClick={() => set({ deal: d.value })}
+            >
+              {d.label}
+            </button>
+          ))}
+        </div>
+
         <input
           className="query-input"
           data-testid="filter-query"

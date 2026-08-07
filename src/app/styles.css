@@ -300,6 +300,12 @@ select {
   color: #1a4fa0;
 }
 
+.badge.sale {
+  background: #fdecea;
+  border-color: #f5c6c0;
+  color: #b3261e;
+}
+
 .card-address {
   margin-top: 6px;
   font-size: 13px;

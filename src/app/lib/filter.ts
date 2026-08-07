@@ -7,8 +7,12 @@ export type SortKey =
   | "ppm2-asc"
   | "area-desc";
 
+export type DealFilter = "rent" | "daily" | "sale" | "all";
+
 export interface Filters {
   query: string;
+  /** "rent" also includes listings the classifier could not label. */
+  deal: DealFilter;
   districts: string[];
   rooms: number[]; // 0 = студия, 4 = 4+
   /** Always in AMD — all prices are auto-converted to dram. */
@@ -24,6 +28,7 @@ export interface Filters {
 
 export const EMPTY_FILTERS: Filters = {
   query: "",
+  deal: "rent",
   districts: [],
   rooms: [],
   priceMin: "",
@@ -62,6 +67,12 @@ export function applyFilters(listings: Listing[], f: Filters): Listing[] {
   const areaMax = f.areaMax.trim() === "" ? null : Number(f.areaMax);
 
   const out = listings.filter((l) => {
+    if (f.deal !== "all") {
+      const d = l.dealType;
+      if (f.deal === "rent" && !(d === "rent_monthly" || d === null)) return false;
+      if (f.deal === "daily" && d !== "rent_daily") return false;
+      if (f.deal === "sale" && d !== "sale") return false;
+    }
     if (f.contact && contactKeyOf(l) !== f.contact) return false;
     if (q) {
       const hay =

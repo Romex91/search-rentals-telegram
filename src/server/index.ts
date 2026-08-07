@@ -61,6 +61,11 @@ app.get("/api/sync", (_req, res) => {
   res.json(sync.getStatus());
 });
 
+app.post("/api/sync/run", (_req, res) => {
+  void sync.runNow();
+  res.status(202).json({ started: true });
+});
+
 // Dynamic photo route — sources can appear/disappear between requests.
 app.get("/photos/:sourceId/:file", (req, res) => {
   let sources: SourceInfo[] = [];

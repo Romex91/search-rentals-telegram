@@ -87,6 +87,8 @@ export const AMENITY_KEYS: AmenityKey[] = [
 
 export type GeoPrecision = "exact" | "street" | "district" | "none";
 
+export type DealType = "rent_monthly" | "rent_daily" | "sale";
+
 /** Final listing served to the app. */
 export interface Listing {
   id: string;
@@ -112,6 +114,7 @@ export interface Listing {
   };
   priceAmd: number | null;
   pricePerM2: number | null;
+  dealType: DealType | null;
   district: string | null;
   address: string | null;
   /** Geocoder-friendly address; coordinates are resolved in the browser. */

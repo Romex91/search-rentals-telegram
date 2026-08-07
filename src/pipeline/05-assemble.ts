@@ -16,20 +16,23 @@ import {
   SOURCES_JSON,
 } from "./lib/paths.js";
 
-// Post-parse sanity clamps for AI price output.
+// Post-parse sanity clamps for AI price output, bounded per deal type.
 function clampPrice(
   amount: number | null,
   currency: "AMD" | "USD" | null,
+  deal: "rent_monthly" | "rent_daily" | "sale" | null,
 ): { amount: number | null; currency: "AMD" | "USD" | null } {
   if (amount == null) return { amount: null, currency };
-  // AMD-magnitude number mislabeled as USD (no Yerevan rental is $50k/month).
-  if (currency === "USD" && amount >= 50_000) currency = "AMD";
-  if (currency === "AMD" && (amount < 50_000 || amount > 10_000_000)) {
-    return { amount: null, currency: null };
-  }
-  if (currency === "USD" && (amount < 150 || amount > 20_000)) {
-    return { amount: null, currency: null };
-  }
+  const bounds =
+    deal === "sale"
+      ? { usdToAmdAt: 5_000_000, amd: [1_000_000, 2_000_000_000], usd: [5_000, 5_000_000] }
+      : deal === "rent_daily"
+        ? { usdToAmdAt: 50_000, amd: [3_000, 1_000_000], usd: [10, 3_000] }
+        : { usdToAmdAt: 50_000, amd: [50_000, 10_000_000], usd: [150, 20_000] };
+  // AMD-magnitude number mislabeled as USD.
+  if (currency === "USD" && amount >= bounds.usdToAmdAt) currency = "AMD";
+  const [lo, hi] = currency === "USD" ? bounds.usd : bounds.amd;
+  if (amount < lo! || amount > hi!) return { amount: null, currency: null };
   return { amount, currency };
 }
 
@@ -53,6 +56,7 @@ function main(): void {
     const clamped = clampPrice(
       ex?.price?.amount ?? null,
       ex?.price?.currency ?? null,
+      ex?.dealType?.deal ?? null,
     );
     const amount = clamped.amount;
     const currency = clamped.currency;
@@ -102,6 +106,7 @@ function main(): void {
       },
       priceAmd,
       pricePerM2,
+      dealType: ex?.dealType?.deal ?? null,
       district: ex?.address?.district ?? null,
       address:
         ex?.address?.raw_address ?? ex?.address?.normalized_address ?? null,

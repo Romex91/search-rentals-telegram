@@ -14,6 +14,7 @@ import {
 import type { ExtractProgress } from "../shared/types.js";
 import { addressParser, type AddressResult } from "./parsers/address.js";
 import { amenitiesParser, type AmenitiesResult } from "./parsers/amenities.js";
+import { dealTypeParser, type DealTypeResult } from "./parsers/deal-type.js";
 import { priceParser, type PriceResult } from "./parsers/price.js";
 import { rafParser, type RafResult } from "./parsers/rooms-area-floor.js";
 
@@ -23,6 +24,7 @@ export interface ExtractedListing {
   price: PriceResult | null;
   raf: RafResult | null;
   amenities: AmenitiesResult | null;
+  dealType: DealTypeResult | null;
 }
 
 const PARSERS: AIParser<unknown>[] = [
@@ -30,6 +32,7 @@ const PARSERS: AIParser<unknown>[] = [
   priceParser,
   rafParser,
   amenitiesParser,
+  dealTypeParser,
 ];
 
 const CONCURRENCY = 6;
@@ -119,6 +122,7 @@ async function main(): Promise<void> {
       price: (r["price"] ?? null) as PriceResult | null,
       raf: (r["rooms-area-floor"] ?? null) as RafResult | null,
       amenities: (r["amenities"] ?? null) as AmenitiesResult | null,
+      dealType: (r["deal-type"] ?? null) as DealTypeResult | null,
     };
   });
 

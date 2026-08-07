@@ -33,6 +33,12 @@ export class SyncManager {
     setInterval(() => void this.tick(), intervalMs).unref();
   }
 
+  /** Force a full pipeline run regardless of the exports signature. */
+  async runNow(): Promise<void> {
+    if (this.running) return;
+    await this.sync(exportsSignature());
+  }
+
   private async tick(): Promise<void> {
     if (this.running) return;
     const sig = exportsSignature();

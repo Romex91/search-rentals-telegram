@@ -93,6 +93,14 @@ export function ListingCard({
             {l.district === "other" ? "Прочее" : l.district}
           </span>
         )}
+        {l.dealType === "sale" && (
+          <span className="badge sale" data-testid="listing-deal-sale">
+            продажа
+          </span>
+        )}
+        {l.dealType === "rent_daily" && (
+          <span className="badge sale">посуточно</span>
+        )}
       </div>
 
       {l.address && <div className="card-address">📍 {l.address}</div>}
