@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useMapsLibrary } from "@vis.gl/react-google-maps";
 import type { GeoPrecision } from "../../shared/types.js";
 
@@ -82,11 +82,11 @@ interface Props {
  */
 export function GeocoderQueue({ items, onResult, onProgress }: Props) {
   const geocoding = useMapsLibrary("geocoding");
-  const started = useRef(false);
 
+  // Reruns whenever the listing set changes (auto-sync); previously resolved
+  // addresses come straight from the localStorage cache, so reruns are cheap.
   useEffect(() => {
-    if (!geocoding || started.current || items.length === 0) return;
-    started.current = true;
+    if (!geocoding || items.length === 0) return;
 
     const byAddress = new Map<string, string[]>();
     for (const it of items) {

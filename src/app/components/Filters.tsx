@@ -160,7 +160,7 @@ export function FiltersBar({ listings, filters, onChange, onReset }: Props) {
       </div>
 
       <div className="filters-row">
-        <span className="filter-label">Цена</span>
+        <span className="filter-label">Цена, AMD</span>
         <input
           className="num-input"
           data-testid="filter-price-min"
@@ -180,16 +180,6 @@ export function FiltersBar({ listings, filters, onChange, onReset }: Props) {
           value={filters.priceMax}
           onChange={(e) => set({ priceMax: e.target.value })}
         />
-        <select
-          data-testid="filter-currency"
-          value={filters.currency}
-          onChange={(e) =>
-            set({ currency: e.target.value as "AMD" | "USD" })
-          }
-        >
-          <option value="AMD">AMD</option>
-          <option value="USD">USD</option>
-        </select>
 
         <span className="filter-label">Площадь, м²</span>
         <input

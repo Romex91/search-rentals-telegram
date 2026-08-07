@@ -9,7 +9,7 @@ import {
   useMap,
 } from "@vis.gl/react-google-maps";
 import type { Listing } from "../../shared/types.js";
-import { fmtNumber, fmtPrice } from "../lib/format.js";
+import { fmtNumber } from "../lib/format.js";
 import {
   GeocoderQueue,
   type Coords,
@@ -60,7 +60,13 @@ function ListingMarker({ listing: l, selected, onSelect, onShowCard }: MarkerPro
           anchor={marker}
           maxWidth={260}
           onCloseClick={() => onSelect(null)}
-          headerContent={<strong>{fmtPrice(l.price.amount, l.price.currency)}</strong>}
+          headerContent={
+            <strong>
+              {l.priceAmd != null
+                ? `${fmtNumber(l.priceAmd)} AMD`
+                : "Цена не указана"}
+            </strong>
+          }
         >
           <div className="iw" data-testid="map-infowindow">
             <div>

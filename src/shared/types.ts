@@ -132,6 +132,14 @@ export interface AppData {
   listings: Listing[];
 }
 
+/** Auto-sync state served at /api/sync. */
+export interface SyncStatus {
+  state: "idle" | "syncing" | "error";
+  stage: string | null;
+  lastSyncAt: string | null;
+  lastError: string | null;
+}
+
 /** Live AI-extraction progress written by 03-extract.ts, served at /api/progress. */
 export interface ExtractProgress {
   running: boolean;

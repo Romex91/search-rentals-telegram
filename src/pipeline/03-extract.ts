@@ -128,7 +128,9 @@ async function main(): Promise<void> {
   writeProgress(false);
 
   const cov = (fn: (e: ExtractedListing) => boolean) =>
-    `${((extracted.filter(fn).length / extracted.length) * 100).toFixed(0)}%`;
+    extracted.length === 0
+      ? "n/a"
+      : `${((extracted.filter(fn).length / extracted.length) * 100).toFixed(0)}%`;
 
   console.log(`\ndone in ${((Date.now() - started) / 60000).toFixed(1)} min`);
   console.log(`cache hits: ${cacheHits}/${tasks.length}, failures: ${failures.length}`);

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { AppData, Listing } from "../shared/types.js";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { AppData, Listing, SyncStatus } from "../shared/types.js";
 import { FiltersBar } from "./components/Filters.js";
 import type { Coords, GeocodeProgress } from "./components/GeocoderQueue.js";
 import { Lightbox, type LightboxState } from "./components/Lightbox.js";
@@ -22,7 +22,8 @@ interface Config {
 export function App() {
   const [data, setData] = useState<AppData | null>(null);
   const [config, setConfig] = useState<Config | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
+  const lastLoadedRef = useRef<string | null>(null);
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<LightboxState | null>(null);
@@ -46,29 +47,70 @@ export function App() {
     [data],
   );
 
+  // Config: fetch once (retry until the server is reachable).
   useEffect(() => {
-    Promise.all([
-      fetch("/api/config").then((r) => r.json() as Promise<Config>),
-      fetch("/api/listings").then(async (r) => {
-        if (!r.ok) {
-          const body = (await r.json().catch(() => null)) as { error?: string } | null;
-          throw new Error(body?.error ?? `HTTP ${r.status}`);
+    let stop = false;
+    void (async () => {
+      while (!stop) {
+        try {
+          const r = await fetch("/api/config");
+          setConfig((await r.json()) as Config);
+          return;
+        } catch {
+          await new Promise((res) => setTimeout(res, 3000));
         }
-        return r.json() as Promise<AppData>;
-      }),
-    ])
-      .then(([cfg, d]) => {
-        setConfig(cfg);
-        setData(d);
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)));
+      }
+    })();
+    return () => {
+      stop = true;
+    };
   }, []);
 
-  const usdRate = config?.usdRate ?? 387;
+  // Auto-sync status poll.
+  useEffect(() => {
+    let stop = false;
+    void (async () => {
+      while (!stop) {
+        try {
+          const r = await fetch("/api/sync");
+          setSyncStatus((await r.json()) as SyncStatus);
+        } catch {
+          // server briefly unreachable — keep polling
+        }
+        await new Promise((res) => setTimeout(res, 4000));
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+  }, []);
+
+  // (Re)load listings on boot and after every completed sync.
+  useEffect(() => {
+    const marker = syncStatus?.lastSyncAt ?? "boot";
+    if (data && lastLoadedRef.current === marker) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const r = await fetch("/api/listings");
+        if (!r.ok) return; // first sync still running — next poll retries
+        const d = (await r.json()) as AppData;
+        if (!cancelled) {
+          setData(d);
+          lastLoadedRef.current = marker;
+        }
+      } catch {
+        // retry on next sync poll
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [syncStatus, data]);
 
   const filtered = useMemo(() => {
     if (!data) return [];
-    const result = applyFilters(data.listings, filters, usdRate);
+    const result = applyFilters(data.listings, filters);
     // Overlay browser-resolved coordinates.
     return result.map((l) => {
       const c = coords[l.id];
@@ -76,7 +118,7 @@ export function App() {
         ? { ...l, lat: c.lat, lng: c.lng, geoPrecision: c.precision }
         : l;
     });
-  }, [data, filters, usdRate, coords]);
+  }, [data, filters, coords]);
 
   const contactCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -110,19 +152,33 @@ export function App() {
       ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   };
 
-  if (error) {
+  if (!data || !config) {
     return (
-      <div className="boot-error" data-testid="boot-error">
-        <h1>Не удалось загрузить данные</h1>
-        <p>{error}</p>
+      <div className="boot-loading" data-testid="boot-loading">
+        {syncStatus?.state === "error" ? (
+          <>
+            <h1>Синхронизация не удалась</h1>
+            <p data-testid="sync-error-detail">{syncStatus.lastError}</p>
+          </>
+        ) : syncStatus?.state === "syncing" ? (
+          <>Синхронизация источников ({syncStatus.stage})…</>
+        ) : (
+          <>Загрузка…</>
+        )}
       </div>
     );
   }
 
-  if (!data || !config) {
+  if (data.meta.sources.length === 0) {
     return (
-      <div className="boot-loading" data-testid="boot-loading">
-        Загрузка…
+      <div className="boot-loading" data-testid="no-sources">
+        <h1>Источники не найдены</h1>
+        <p>
+          Положите экспорт Telegram (папку <code>ChatExport…</code>, HTML или
+          JSON) в <code>~/Downloads/Telegram Desktop</code> — приложение
+          подхватит его автоматически.
+        </p>
+        {syncStatus?.state === "syncing" && <p>⟳ синхронизация…</p>}
       </div>
     );
   }
@@ -131,6 +187,20 @@ export function App() {
     <div className="app">
       <header className="app-header">
         <h1>Аренда квартир — Ереван</h1>
+        {syncStatus?.state === "syncing" && (
+          <span className="sync-chip" data-testid="sync-indicator">
+            ⟳ синхронизация ({syncStatus.stage})…
+          </span>
+        )}
+        {syncStatus?.state === "error" && (
+          <span
+            className="sync-chip error"
+            data-testid="sync-error"
+            title={syncStatus.lastError ?? ""}
+          >
+            ⚠ ошибка синхронизации
+          </span>
+        )}
         <div className="results-count" data-testid="results-count">
           Найдено: {filtered.length}{" "}
           {plural(filtered.length, "квартира", "квартиры", "квартир")}
@@ -173,7 +243,6 @@ export function App() {
                 <ListingCard
                   key={l.id}
                   listing={l}
-                  usdRate={usdRate}
                   selected={l.id === selectedId}
                   onLocate={locateOnMap}
                   onOpenPhotos={(photos, index) =>

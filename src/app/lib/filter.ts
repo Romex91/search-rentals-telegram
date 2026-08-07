@@ -11,9 +11,9 @@ export interface Filters {
   query: string;
   districts: string[];
   rooms: number[]; // 0 = студия, 4 = 4+
+  /** Always in AMD — all prices are auto-converted to dram. */
   priceMin: string;
   priceMax: string;
-  currency: "AMD" | "USD";
   areaMin: string;
   areaMax: string;
   amenities: AmenityKey[];
@@ -28,7 +28,6 @@ export const EMPTY_FILTERS: Filters = {
   rooms: [],
   priceMin: "",
   priceMax: "",
-  currency: "AMD",
   areaMin: "",
   areaMax: "",
   amenities: [],
@@ -45,24 +44,20 @@ export function contactKeyOf(l: Listing): string | null {
 
 export const OTHER_DISTRICT = "Прочее";
 
-function toAmd(value: string, currency: "AMD" | "USD", rate: number): number | null {
+function parseAmd(value: string): number | null {
   const n = Number(value.replace(/\s/g, ""));
   if (!Number.isFinite(n) || value.trim() === "") return null;
-  return currency === "USD" ? n * rate : n;
+  return n;
 }
 
 export function districtOf(l: Listing): string {
   return l.district && l.district !== "other" ? l.district : OTHER_DISTRICT;
 }
 
-export function applyFilters(
-  listings: Listing[],
-  f: Filters,
-  usdRate: number,
-): Listing[] {
+export function applyFilters(listings: Listing[], f: Filters): Listing[] {
   const q = f.query.trim().toLowerCase();
-  const priceMin = toAmd(f.priceMin, f.currency, usdRate);
-  const priceMax = toAmd(f.priceMax, f.currency, usdRate);
+  const priceMin = parseAmd(f.priceMin);
+  const priceMax = parseAmd(f.priceMax);
   const areaMin = f.areaMin.trim() === "" ? null : Number(f.areaMin);
   const areaMax = f.areaMax.trim() === "" ? null : Number(f.areaMax);
 

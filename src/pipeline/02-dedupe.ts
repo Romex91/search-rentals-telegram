@@ -215,15 +215,6 @@ function main(): void {
       .join(" ")}`,
   );
 
-  if (dedupedPosts.length < 1562) {
-    throw new Error(
-      `expected at least the 1562 HTML-export posts, got ${dedupedPosts.length}`,
-    );
-  }
-  if (coded.length < 250 || coded.length > 600) {
-    throw new Error(`coded listings out of expected range: ${coded.length}`);
-  }
-
   fs.writeFileSync(LISTINGS_RAW_JSON, JSON.stringify(listings, null, 1));
   console.log(`\nwrote ${LISTINGS_RAW_JSON}`);
 }

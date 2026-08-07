@@ -2,6 +2,7 @@ import express from "express";
 import fs from "node:fs";
 import path from "node:path";
 import type { SourceInfo } from "../shared/types.js";
+import { SyncManager } from "./sync.js";
 import { env, loadEnv, usdRate } from "../pipeline/lib/env.js";
 import {
   EXTRACT_PROGRESS_JSON,
@@ -28,9 +29,10 @@ app.get("/api/listings", (_req, res) => {
   if (!fs.existsSync(LISTINGS_FINAL_JSON)) {
     res
       .status(503)
-      .json({ error: "listings.final.json not built yet — run `npm run pipeline`" });
+      .json({ error: "данные ещё синхронизируются — подождите несколько секунд" });
     return;
   }
+  res.setHeader("Cache-Control", "no-store");
   res.sendFile(LISTINGS_FINAL_JSON);
 });
 
@@ -51,22 +53,35 @@ app.get("/api/progress", (_req, res) => {
   res.sendFile(EXTRACT_PROGRESS_JSON);
 });
 
-// One photo mount per discovered export: /photos/<sourceId>/<file>
-if (fs.existsSync(SOURCES_JSON)) {
-  const sources = JSON.parse(
-    fs.readFileSync(SOURCES_JSON, "utf8"),
-  ) as SourceInfo[];
-  for (const s of sources) {
-    const dir = path.join(s.path, "photos");
-    if (fs.existsSync(dir)) {
-      app.use(
-        `/photos/${s.id}`,
-        express.static(dir, { immutable: true, maxAge: "30d" }),
-      );
-      console.log(`photos: /photos/${s.id} → ${dir}`);
-    }
+const sync = new SyncManager();
+sync.start();
+
+app.get("/api/sync", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json(sync.getStatus());
+});
+
+// Dynamic photo route — sources can appear/disappear between requests.
+app.get("/photos/:sourceId/:file", (req, res) => {
+  let sources: SourceInfo[] = [];
+  try {
+    sources = JSON.parse(fs.readFileSync(SOURCES_JSON, "utf8")) as SourceInfo[];
+  } catch {
+    // no sources yet
   }
-}
+  const source = sources.find((s) => s.id === req.params.sourceId);
+  if (!source) {
+    res.status(404).end();
+    return;
+  }
+  const file = path.basename(req.params.file ?? ""); // no traversal
+  const abs = path.join(source.path, "photos", file);
+  if (!file || !fs.existsSync(abs)) {
+    res.status(404).end();
+    return;
+  }
+  res.sendFile(abs, { maxAge: "30d", immutable: true });
+});
 
 app.use(express.static(DIST));
 

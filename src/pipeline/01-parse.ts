@@ -1,42 +1,9 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { parse as parseHtml } from "node-html-parser";
 import type { RawMessage, SourceInfo } from "../shared/types.js";
-import { sha256 } from "./lib/cache.js";
-import { BUILD_DIR, MESSAGES_JSON, ROOT, SOURCES_JSON } from "./lib/paths.js";
-
-/** Directories scanned for Telegram exports (dirs whose name starts with "ChatExport"). */
-const SCAN_ROOTS = [
-  path.join(ROOT, "data"),
-  path.join(os.homedir(), "Downloads", "Telegram Desktop"),
-];
-
-interface DiscoveredExport {
-  dir: string;
-  format: "html" | "json";
-}
-
-function discoverExports(): DiscoveredExport[] {
-  const found: DiscoveredExport[] = [];
-  for (const root of SCAN_ROOTS) {
-    if (!fs.existsSync(root)) continue;
-    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-      if (!entry.isDirectory() || !entry.name.startsWith("ChatExport")) continue;
-      const dir = path.join(root, entry.name);
-      if (fs.existsSync(path.join(dir, "result.json"))) {
-        found.push({ dir, format: "json" });
-      } else if (fs.existsSync(path.join(dir, "messages.html"))) {
-        found.push({ dir, format: "html" });
-      }
-    }
-  }
-  return found;
-}
-
-export function sourceIdFor(dir: string): string {
-  return `src-${sha256(dir).slice(0, 8)}`;
-}
+import { discoverExports, SCAN_ROOTS, sourceIdFor } from "./lib/discover.js";
+import { BUILD_DIR, MESSAGES_JSON, SOURCES_JSON } from "./lib/paths.js";
 
 function photoUrl(sourceId: string, exportRelative: string): string {
   return `/photos/${sourceId}/${encodeURIComponent(path.basename(exportRelative))}`;
@@ -229,7 +196,13 @@ function main(): void {
   fs.mkdirSync(BUILD_DIR, { recursive: true });
   const exports = discoverExports();
   if (exports.length === 0) {
-    throw new Error(`no Telegram exports found under: ${SCAN_ROOTS.join(", ")}`);
+    // Valid state for auto-sync: no exports on disk → empty dataset.
+    console.warn(
+      `⚠ no Telegram exports found under: ${SCAN_ROOTS.join(", ")} — writing empty dataset`,
+    );
+    fs.writeFileSync(SOURCES_JSON, "[]");
+    fs.writeFileSync(MESSAGES_JSON, "[]");
+    return;
   }
 
   const allMessages: RawMessage[] = [];
@@ -261,19 +234,6 @@ function main(): void {
 
     console.log(
       `[${ex.format}] "${name}" (${path.basename(ex.dir)}): ${messages.length} messages, ${posts.length} posts, last ${lastMessageAt}`,
-    );
-  }
-
-  // Known-source sanity gates (verified during exploration).
-  const htmlSource = sources.find((s) => s.path.includes("Relocation_Erevan"));
-  if (htmlSource && htmlSource.messageCount !== 13879) {
-    throw new Error(
-      `HTML export expected 13879 messages, got ${htmlSource.messageCount}`,
-    );
-  }
-  if (htmlSource && htmlSource.postCount !== 1562) {
-    throw new Error(
-      `HTML export expected 1562 posts, got ${htmlSource.postCount}`,
     );
   }
 

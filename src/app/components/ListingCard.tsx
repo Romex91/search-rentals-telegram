@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { AmenityKey, Listing } from "../../shared/types.js";
-import { fmtDate, fmtNumber, fmtPrice, plural } from "../lib/format.js";
+import { fmtDate, fmtNumber, plural } from "../lib/format.js";
 import { PhotoGrid } from "./PhotoGrid.js";
 
 const AMENITY_SHORT: Record<AmenityKey, string> = {
@@ -19,7 +19,6 @@ const AMENITY_SHORT: Record<AmenityKey, string> = {
 
 interface Props {
   listing: Listing;
-  usdRate: number;
   selected: boolean;
   onLocate(id: string): void;
   onOpenPhotos(photos: string[], index: number): void;
@@ -30,7 +29,6 @@ interface Props {
 
 export function ListingCard({
   listing: l,
-  usdRate,
   selected,
   onLocate,
   onOpenPhotos,
@@ -59,10 +57,12 @@ export function ListingCard({
       <header className="card-header">
         <div className="card-price">
           <span data-testid="listing-price">
-            {fmtPrice(l.price.amount, l.price.currency)}
+            {l.priceAmd != null
+              ? `${fmtNumber(l.priceAmd)} AMD`
+              : "Цена не указана"}
           </span>
-          {l.price.currency === "USD" && l.priceAmd != null && (
-            <span className="approx"> ≈ {fmtNumber(l.priceAmd)} AMD</span>
+          {l.price.currency === "USD" && l.price.amount != null && (
+            <span className="approx"> (${fmtNumber(l.price.amount)})</span>
           )}
           {l.price.negotiable && <span className="badge">торг</span>}
         </div>

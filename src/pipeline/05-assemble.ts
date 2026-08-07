@@ -131,7 +131,8 @@ function main(): void {
 
   fs.writeFileSync(LISTINGS_FINAL_JSON, JSON.stringify(data));
 
-  const pct = (n: number) => `${((n / listings.length) * 100).toFixed(0)}%`;
+  const pct = (n: number) =>
+    listings.length === 0 ? "n/a" : `${((n / listings.length) * 100).toFixed(0)}%`;
   const c = (fn: (l: Listing) => boolean) => listings.filter(fn).length;
 
   console.log(`assembled ${listings.length} listings (USD rate ${rate})`);
