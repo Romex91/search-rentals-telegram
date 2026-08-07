@@ -124,7 +124,10 @@ async function main(): Promise<void> {
   };
   writeProgress(true);
 
-  await mapWithConcurrency(tasks, CONCURRENCY, async ({ l, p }) => {
+  await mapWithConcurrency(
+    tasks,
+    CONCURRENCY,
+    async ({ l, p }) => {
     const r = await runParser(p, l.text, backend);
     results.get(l.id)![p.name] = r.value;
     done++;
@@ -144,7 +147,9 @@ async function main(): Promise<void> {
         `[${p.name} ${done}/${tasks.length}] ${l.id} ok${r.retried ? " (retried)" : ""} (${el}s elapsed)`,
       );
     }
-  });
+    },
+    400, // ramp worker starts to avoid claude CLI startup stampede
+  );
 
   const extracted: ExtractedListing[] = listings.map((l) => {
     const r = results.get(l.id)!;
