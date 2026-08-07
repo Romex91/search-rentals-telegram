@@ -1,0 +1,38 @@
+{
+  "name": "search-rentals-telegram",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "parse": "tsx src/pipeline/01-parse.ts",
+    "dedupe": "tsx src/pipeline/02-dedupe.ts",
+    "extract": "tsx src/pipeline/03-extract.ts",
+    "geocode": "tsx src/pipeline/04-geocode.ts",
+    "assemble": "tsx src/pipeline/05-assemble.ts",
+    "pipeline": "npm run parse && npm run dedupe && npm run extract && npm run geocode && npm run assemble",
+    "build": "vite build",
+    "serve": "tsx src/server/index.ts",
+    "start": "vite build && tsx src/server/index.ts",
+    "dev": "vite",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@vis.gl/react-google-maps": "^1.9.0",
+    "express": "^5.2.1",
+    "node-html-parser": "^9.0.1",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/google.maps": "^3.65.4",
+    "@types/node": "^26.1.2",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
+    "@vitejs/plugin-react": "^4.7.0",
+    "tsx": "^4.23.10",
+    "typescript": "^7.0.2",
+    "vite": "^6.4.3"
+  }
+}
