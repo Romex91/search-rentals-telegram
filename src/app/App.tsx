@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AppData, Listing, SyncStatus } from "../shared/types.js";
+import type {
+  AppData,
+  ExtractProgress,
+  Listing,
+  SyncStatus,
+} from "../shared/types.js";
 import { FiltersBar } from "./components/Filters.js";
 import type { Coords, GeocodeProgress } from "./components/GeocoderQueue.js";
 import { Lightbox, type LightboxState } from "./components/Lightbox.js";
@@ -23,6 +28,8 @@ export function App() {
   const [data, setData] = useState<AppData | null>(null);
   const [config, setConfig] = useState<Config | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
+  const [extractProgress, setExtractProgress] =
+    useState<ExtractProgress | null>(null);
   const lastLoadedRef = useRef<string | null>(null);
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -66,18 +73,23 @@ export function App() {
     };
   }, []);
 
-  // Auto-sync status poll.
+  // Auto-sync status poll (+ live extraction progress while syncing).
   useEffect(() => {
     let stop = false;
     void (async () => {
       while (!stop) {
         try {
           const r = await fetch("/api/sync");
-          setSyncStatus((await r.json()) as SyncStatus);
+          const s = (await r.json()) as SyncStatus;
+          setSyncStatus(s);
+          if (s.state === "syncing") {
+            const pr = await fetch("/api/progress");
+            setExtractProgress((await pr.json()) as ExtractProgress);
+          }
         } catch {
           // server briefly unreachable — keep polling
         }
-        await new Promise((res) => setTimeout(res, 4000));
+        await new Promise((res) => setTimeout(res, 2000));
       }
     })();
     return () => {
@@ -152,6 +164,17 @@ export function App() {
       ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   };
 
+  const STAGE_LABELS: Record<string, string> = {
+    parse: "чтение экспортов",
+    dedupe: "дедупликация",
+    extract: "AI-разбор",
+    assemble: "сборка данных",
+  };
+  const extractPct =
+    extractProgress && extractProgress.total > 0
+      ? Math.round((extractProgress.done / extractProgress.total) * 100)
+      : 0;
+
   if (!data || !config) {
     return (
       <div className="boot-loading" data-testid="boot-loading">
@@ -161,7 +184,33 @@ export function App() {
             <p data-testid="sync-error-detail">{syncStatus.lastError}</p>
           </>
         ) : syncStatus?.state === "syncing" ? (
-          <>Синхронизация источников ({syncStatus.stage})…</>
+          <>
+            <h1>Синхронизация источников</h1>
+            <p>
+              этап: {STAGE_LABELS[syncStatus.stage ?? ""] ?? syncStatus.stage}
+            </p>
+            {syncStatus.stage === "extract" &&
+              extractProgress &&
+              extractProgress.total > 0 && (
+                <div
+                  className="ai-progress boot-progress"
+                  data-testid="boot-extract-progress"
+                >
+                  <div className="ai-progress-label">
+                    AI-разбор: {extractProgress.done} из{" "}
+                    {extractProgress.total} ({extractPct}%)
+                    {extractProgress.failed > 0 &&
+                      ` · ошибок: ${extractProgress.failed}`}
+                  </div>
+                  <div className="ai-progress-track">
+                    <div
+                      className="ai-progress-fill running"
+                      style={{ width: `${extractPct}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+          </>
         ) : (
           <>Загрузка…</>
         )}
@@ -189,7 +238,11 @@ export function App() {
         <h1>Аренда квартир — Ереван</h1>
         {syncStatus?.state === "syncing" && (
           <span className="sync-chip" data-testid="sync-indicator">
-            ⟳ синхронизация ({syncStatus.stage})…
+            ⟳{" "}
+            {syncStatus.stage === "extract" && extractProgress?.total
+              ? `AI-разбор ${extractPct}%`
+              : `синхронизация (${STAGE_LABELS[syncStatus.stage ?? ""] ?? syncStatus.stage})`}
+            …
           </span>
         )}
         {syncStatus?.state === "error" && (

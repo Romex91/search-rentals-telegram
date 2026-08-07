@@ -618,6 +618,11 @@ select {
   color: var(--muted);
 }
 
+.boot-progress {
+  width: 360px;
+  margin-top: 12px;
+}
+
 /* ---------- infowindow ---------- */
 
 .iw {
