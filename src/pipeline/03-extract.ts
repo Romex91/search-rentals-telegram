@@ -36,7 +36,7 @@ const PARSERS: AIParser<unknown>[] = [
   dealTypeParser,
 ];
 
-const CONCURRENCY = 6;
+const CONCURRENCY = 10;
 
 interface Failure {
   listingId: string;
