@@ -1,0 +1,9 @@
+# Heavy media from Telegram exports — not needed for parsing messages
+data/**/photos/
+data/**/video_files/
+data/**/stickers/
+data/**/voice_messages/
+data/**/round_video_messages/
+data/**/files/
+
+.DS_Store
