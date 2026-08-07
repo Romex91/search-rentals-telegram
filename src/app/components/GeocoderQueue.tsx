@@ -17,13 +17,21 @@ export interface GeocodeProgress {
 
 const CACHE_PREFIX = "geocache:v1:";
 const BOUNDS = { north: 40.24, south: 40.06, west: 44.36, east: 44.65 };
+/** Google Maps Service Terms allow caching lat/lng for at most 30 days. */
+const CACHE_TTL_MS = 30 * 24 * 3600 * 1000;
 
 type CachedValue = Coords | { failed: true };
 
 function cacheGet(address: string): CachedValue | null {
   try {
     const raw = localStorage.getItem(CACHE_PREFIX + address);
-    return raw ? (JSON.parse(raw) as CachedValue) : null;
+    if (!raw) return null;
+    const entry = JSON.parse(raw) as { ts?: number; v?: CachedValue };
+    if (!entry.ts || !entry.v || Date.now() - entry.ts > CACHE_TTL_MS) {
+      localStorage.removeItem(CACHE_PREFIX + address);
+      return null;
+    }
+    return entry.v;
   } catch {
     return null;
   }
@@ -31,7 +39,10 @@ function cacheGet(address: string): CachedValue | null {
 
 function cacheSet(address: string, value: CachedValue): void {
   try {
-    localStorage.setItem(CACHE_PREFIX + address, JSON.stringify(value));
+    localStorage.setItem(
+      CACHE_PREFIX + address,
+      JSON.stringify({ ts: Date.now(), v: value }),
+    );
   } catch {
     // Quota exceeded — geocoding still works, just uncached.
   }

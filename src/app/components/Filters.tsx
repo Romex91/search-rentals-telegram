@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AmenityKey, Listing } from "../../shared/types.js";
 import { districtOf, type Filters, type SortKey } from "../lib/filter.js";
 
@@ -39,6 +39,26 @@ interface Props {
 
 export function FiltersBar({ listings, filters, onChange, onReset }: Props) {
   const [districtsOpen, setDistrictsOpen] = useState(false);
+  const districtRef = useRef<HTMLDivElement>(null);
+
+  // Close the district popover on outside click / Esc.
+  useEffect(() => {
+    if (!districtsOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!districtRef.current?.contains(e.target as Node)) {
+        setDistrictsOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDistrictsOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [districtsOpen]);
 
   const districtCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -66,7 +86,7 @@ export function FiltersBar({ listings, filters, onChange, onReset }: Props) {
           onChange={(e) => set({ query: e.target.value })}
         />
 
-        <div className="district-select">
+        <div className="district-select" ref={districtRef}>
           <button
             type="button"
             data-testid="filter-district"
