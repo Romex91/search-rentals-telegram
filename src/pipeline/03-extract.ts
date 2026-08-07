@@ -10,8 +10,9 @@ import {
   EXTRACT_PROGRESS_JSON,
   LISTINGS_EXTRACTED_JSON,
   LISTINGS_RAW_JSON,
+  SOURCES_JSON,
 } from "./lib/paths.js";
-import type { ExtractProgress } from "../shared/types.js";
+import type { ExtractProgress, SourceInfo } from "../shared/types.js";
 import { addressParser, type AddressResult } from "./parsers/address.js";
 import { amenitiesParser, type AmenitiesResult } from "./parsers/amenities.js";
 import { dealTypeParser, type DealTypeResult } from "./parsers/deal-type.js";
@@ -83,6 +84,31 @@ async function main(): Promise<void> {
   const started = Date.now();
   const startedIso = new Date().toISOString();
 
+  // Per-source progress: each task belongs to its listing's source.
+  let sourceNames = new Map<string, string>();
+  try {
+    sourceNames = new Map(
+      (JSON.parse(fs.readFileSync(SOURCES_JSON, "utf8")) as SourceInfo[]).map(
+        (s) => [s.id, s.name],
+      ),
+    );
+  } catch {
+    // sources.json missing — per-source names degrade to ids
+  }
+  const perSource: NonNullable<ExtractProgress["perSource"]> = {};
+  const listingSource = new Map<string, string>();
+  for (const l of listings) {
+    listingSource.set(l.id, l.sourceId ?? "unknown");
+    const sid = l.sourceId ?? "unknown";
+    perSource[sid] ??= {
+      name: sourceNames.get(sid) ?? sid,
+      done: 0,
+      total: 0,
+      failed: 0,
+    };
+    perSource[sid].total += parsers.length;
+  }
+
   const writeProgress = (running: boolean) => {
     const p: ExtractProgress = {
       running,
@@ -92,6 +118,7 @@ async function main(): Promise<void> {
       cacheHits,
       startedAt: startedIso,
       updatedAt: new Date().toISOString(),
+      perSource,
     };
     fs.writeFileSync(EXTRACT_PROGRESS_JSON, JSON.stringify(p));
   };
@@ -102,6 +129,11 @@ async function main(): Promise<void> {
     results.get(l.id)![p.name] = r.value;
     done++;
     if (r.fromCache) cacheHits++;
+    const src = perSource[listingSource.get(l.id) ?? "unknown"];
+    if (src) {
+      src.done++;
+      if (r.error) src.failed++;
+    }
     if (done % 5 === 0 || done === tasks.length) writeProgress(true);
     if (r.error) {
       failures.push({ listingId: l.id, parser: p.name, error: r.error });

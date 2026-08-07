@@ -47,6 +47,8 @@ export interface RawMessage {
 /** A deduplicated listing before AI extraction. */
 export interface RawListing {
   id: string; // code when present, otherwise "fp-<hash8>"
+  /** Source of the post whose text won the merge. */
+  sourceId: string;
   code: string | null;
   text: string;
   hashtags: string[];
@@ -152,4 +154,9 @@ export interface ExtractProgress {
   cacheHits: number;
   startedAt: string | null;
   updatedAt: string | null;
+  /** Per-source breakdown, keyed by sourceId. */
+  perSource?: Record<
+    string,
+    { name: string; done: number; total: number; failed: number }
+  >;
 }

@@ -500,6 +500,18 @@ select {
   max-width: 480px;
 }
 
+.bar-row + .bar-row {
+  margin-top: 8px;
+}
+
+.bar-row.small .ai-progress-label {
+  font-size: 12px;
+}
+
+.bar-row.small .ai-progress-track {
+  height: 5px;
+}
+
 .ai-progress-label {
   font-size: 13px;
   color: var(--muted);

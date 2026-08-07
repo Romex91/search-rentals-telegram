@@ -171,6 +171,7 @@ function main(): void {
     }
     listings.push({
       id: key,
+      sourceId: newest.message.sourceId,
       code: key.startsWith("fp-") ? null : key,
       text: newest.message.text!,
       hashtags: newest.message.hashtags,

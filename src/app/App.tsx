@@ -8,6 +8,7 @@ import type {
 import { FiltersBar } from "./components/Filters.js";
 import type { Coords, GeocodeProgress } from "./components/GeocoderQueue.js";
 import { Lightbox, type LightboxState } from "./components/Lightbox.js";
+import { ExtractionProgressView } from "./components/ProgressBars.js";
 import { ListingCard } from "./components/ListingCard.js";
 import { MapView } from "./components/MapView.js";
 import { SourcesPanel } from "./components/SourcesPanel.js";
@@ -193,21 +194,10 @@ export function App() {
               extractProgress &&
               extractProgress.total > 0 && (
                 <div
-                  className="ai-progress boot-progress"
+                  className="boot-progress"
                   data-testid="boot-extract-progress"
                 >
-                  <div className="ai-progress-label">
-                    AI-разбор: {extractProgress.done} из{" "}
-                    {extractProgress.total} ({extractPct}%)
-                    {extractProgress.failed > 0 &&
-                      ` · ошибок: ${extractProgress.failed}`}
-                  </div>
-                  <div className="ai-progress-track">
-                    <div
-                      className="ai-progress-fill running"
-                      style={{ width: `${extractPct}%` }}
-                    />
-                  </div>
+                  <ExtractionProgressView progress={extractProgress} />
                 </div>
               )}
           </>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ExtractProgress, SourceInfo } from "../../shared/types.js";
+import { ExtractionProgressView } from "./ProgressBars.js";
 
 function fmtDateTime(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(iso);
@@ -40,11 +41,6 @@ export function SourcesPanel({ sources, open }: Props) {
 
   if (!open) return null;
 
-  const pct =
-    progress && progress.total > 0
-      ? Math.round((progress.done / progress.total) * 100)
-      : 0;
-
   return (
     <div className="sources-panel" data-testid="sources-panel">
       <table className="sources-table">
@@ -81,29 +77,7 @@ export function SourcesPanel({ sources, open }: Props) {
         </tbody>
       </table>
 
-      <div className="ai-progress">
-        <div className="ai-progress-label" data-testid="ai-progress-text">
-          AI-разбор:{" "}
-          {progress == null || progress.total === 0
-            ? "ещё не запускался"
-            : progress.running
-              ? `идёт — ${progress.done} из ${progress.total} (${pct}%)`
-              : `готово — ${progress.done} из ${progress.total}${progress.failed ? `, ошибок: ${progress.failed}` : ""}`}
-        </div>
-        <div
-          className="ai-progress-track"
-          role="progressbar"
-          aria-valuenow={pct}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          data-testid="ai-progress-bar"
-        >
-          <div
-            className={`ai-progress-fill${progress?.running ? " running" : ""}`}
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-      </div>
+      <ExtractionProgressView progress={progress} />
     </div>
   );
 }
