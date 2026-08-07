@@ -18,6 +18,8 @@ export interface Filters {
   areaMax: string;
   amenities: AmenityKey[];
   sort: SortKey;
+  /** Contact key (phone or @handle) — set by "ещё от этого контакта". */
+  contact: string | null;
 }
 
 export const EMPTY_FILTERS: Filters = {
@@ -31,7 +33,15 @@ export const EMPTY_FILTERS: Filters = {
   areaMax: "",
   amenities: [],
   sort: "newest",
+  contact: null,
 };
+
+/** Stable identity of the person behind a listing: phone first, then handle. */
+export function contactKeyOf(l: Listing): string | null {
+  if (l.contact.phone) return l.contact.phone;
+  if (l.contact.telegram) return `@${l.contact.telegram}`;
+  return null;
+}
 
 export const OTHER_DISTRICT = "Прочее";
 
@@ -57,6 +67,7 @@ export function applyFilters(
   const areaMax = f.areaMax.trim() === "" ? null : Number(f.areaMax);
 
   const out = listings.filter((l) => {
+    if (f.contact && contactKeyOf(l) !== f.contact) return false;
     if (q) {
       const hay =
         `${l.text} ${l.address ?? ""} ${l.code ?? ""} ${l.contact.telegram ?? ""}`.toLowerCase();

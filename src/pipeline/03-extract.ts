@@ -7,9 +7,11 @@ import { mapWithConcurrency } from "./lib/pool.js";
 import { env } from "./lib/env.js";
 import {
   EXTRACT_FAILURES_JSON,
+  EXTRACT_PROGRESS_JSON,
   LISTINGS_EXTRACTED_JSON,
   LISTINGS_RAW_JSON,
 } from "./lib/paths.js";
+import type { ExtractProgress } from "../shared/types.js";
 import { addressParser, type AddressResult } from "./parsers/address.js";
 import { amenitiesParser, type AmenitiesResult } from "./parsers/amenities.js";
 import { priceParser, type PriceResult } from "./parsers/price.js";
@@ -76,12 +78,28 @@ async function main(): Promise<void> {
   let done = 0;
   let cacheHits = 0;
   const started = Date.now();
+  const startedIso = new Date().toISOString();
+
+  const writeProgress = (running: boolean) => {
+    const p: ExtractProgress = {
+      running,
+      total: tasks.length,
+      done,
+      failed: failures.length,
+      cacheHits,
+      startedAt: startedIso,
+      updatedAt: new Date().toISOString(),
+    };
+    fs.writeFileSync(EXTRACT_PROGRESS_JSON, JSON.stringify(p));
+  };
+  writeProgress(true);
 
   await mapWithConcurrency(tasks, CONCURRENCY, async ({ l, p }) => {
     const r = await runParser(p, l.text, backend);
     results.get(l.id)![p.name] = r.value;
     done++;
     if (r.fromCache) cacheHits++;
+    if (done % 5 === 0 || done === tasks.length) writeProgress(true);
     if (r.error) {
       failures.push({ listingId: l.id, parser: p.name, error: r.error });
       console.log(`[${p.name} ${done}/${tasks.length}] ${l.id} FAIL: ${r.error.slice(0, 120)}`);
@@ -107,6 +125,7 @@ async function main(): Promise<void> {
   // Only write full outputs when not scoped to a single parser subset.
   fs.writeFileSync(LISTINGS_EXTRACTED_JSON, JSON.stringify(extracted, null, 1));
   fs.writeFileSync(EXTRACT_FAILURES_JSON, JSON.stringify(failures, null, 1));
+  writeProgress(false);
 
   const cov = (fn: (e: ExtractedListing) => boolean) =>
     `${((extracted.filter(fn).length / extracted.length) * 100).toFixed(0)}%`;

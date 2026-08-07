@@ -1,9 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AppData, Listing } from "../shared/types.js";
 import { FiltersBar } from "./components/Filters.js";
+import type { Coords, GeocodeProgress } from "./components/GeocoderQueue.js";
+import { Lightbox, type LightboxState } from "./components/Lightbox.js";
 import { ListingCard } from "./components/ListingCard.js";
 import { MapView } from "./components/MapView.js";
-import { applyFilters, EMPTY_FILTERS, type Filters } from "./lib/filter.js";
+import { SourcesPanel } from "./components/SourcesPanel.js";
+import {
+  applyFilters,
+  contactKeyOf,
+  EMPTY_FILTERS,
+  type Filters,
+} from "./lib/filter.js";
 import { plural } from "./lib/format.js";
 
 interface Config {
@@ -17,6 +25,26 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<LightboxState | null>(null);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [coords, setCoords] = useState<Record<string, Coords>>({});
+  const [geoProgress, setGeoProgress] = useState<GeocodeProgress | null>(null);
+
+  const onGeocodeResult = useCallback((id: string, c: Coords) => {
+    setCoords((prev) => ({ ...prev, [id]: c }));
+  }, []);
+  const onGeocodeProgress = useCallback(
+    (p: GeocodeProgress) => setGeoProgress(p),
+    [],
+  );
+
+  const geocodeItems = useMemo(
+    () =>
+      (data?.listings ?? [])
+        .filter((l) => l.geoAddress)
+        .map((l) => ({ id: l.id, address: l.geoAddress! })),
+    [data],
+  );
 
   useEffect(() => {
     Promise.all([
@@ -38,10 +66,26 @@ export function App() {
 
   const usdRate = config?.usdRate ?? 387;
 
-  const filtered = useMemo(
-    () => (data ? applyFilters(data.listings, filters, usdRate) : []),
-    [data, filters, usdRate],
-  );
+  const filtered = useMemo(() => {
+    if (!data) return [];
+    const result = applyFilters(data.listings, filters, usdRate);
+    // Overlay browser-resolved coordinates.
+    return result.map((l) => {
+      const c = coords[l.id];
+      return c
+        ? { ...l, lat: c.lat, lng: c.lng, geoPrecision: c.precision }
+        : l;
+    });
+  }, [data, filters, usdRate, coords]);
+
+  const contactCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const l of data?.listings ?? []) {
+      const key = contactKeyOf(l);
+      if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [data]);
 
   // Drop a stale selection when it gets filtered out.
   useEffect(() => {
@@ -93,7 +137,17 @@ export function App() {
           {filtered.length !== data.listings.length &&
             ` из ${data.listings.length}`}
         </div>
+        <button
+          type="button"
+          className={sourcesOpen ? "chip active sources-toggle" : "chip sources-toggle"}
+          data-testid="sources-toggle"
+          onClick={() => setSourcesOpen((o) => !o)}
+        >
+          Источники ({data.meta.sources?.length ?? 0})
+        </button>
       </header>
+
+      <SourcesPanel sources={data.meta.sources ?? []} open={sourcesOpen} />
 
       <FiltersBar
         listings={data.listings}
@@ -113,15 +167,30 @@ export function App() {
               </p>
             </div>
           ) : (
-            filtered.map((l: Listing) => (
-              <ListingCard
-                key={l.id}
-                listing={l}
-                usdRate={usdRate}
-                selected={l.id === selectedId}
-                onLocate={locateOnMap}
-              />
-            ))
+            filtered.map((l: Listing) => {
+              const contactKey = contactKeyOf(l);
+              return (
+                <ListingCard
+                  key={l.id}
+                  listing={l}
+                  usdRate={usdRate}
+                  selected={l.id === selectedId}
+                  onLocate={locateOnMap}
+                  onOpenPhotos={(photos, index) =>
+                    setLightbox({ photos, index })
+                  }
+                  sameContactCount={
+                    contactKey ? (contactCounts.get(contactKey) ?? 1) : 1
+                  }
+                  onFilterByContact={
+                    contactKey
+                      ? () =>
+                          setFilters((f) => ({ ...f, contact: contactKey }))
+                      : undefined
+                  }
+                />
+              );
+            })
           )}
         </section>
 
@@ -129,12 +198,24 @@ export function App() {
           <MapView
             apiKey={config.googleMapsApiKey}
             listings={filtered}
+            geocodeItems={geocodeItems}
+            geocodeProgress={geoProgress}
+            onGeocodeResult={onGeocodeResult}
+            onGeocodeProgress={onGeocodeProgress}
             selectedId={selectedId}
             onSelect={setSelectedId}
             onShowCard={scrollToCard}
           />
         </section>
       </main>
+
+      <Lightbox
+        state={lightbox}
+        onClose={() => setLightbox(null)}
+        onNavigate={(index) =>
+          setLightbox((s) => (s ? { ...s, index } : s))
+        }
+      />
     </div>
   );
 }

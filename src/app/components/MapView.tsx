@@ -10,6 +10,11 @@ import {
 } from "@vis.gl/react-google-maps";
 import type { Listing } from "../../shared/types.js";
 import { fmtNumber, fmtPrice } from "../lib/format.js";
+import {
+  GeocoderQueue,
+  type Coords,
+  type GeocodeProgress,
+} from "./GeocoderQueue.js";
 
 const YEREVAN = { lat: 40.1792, lng: 44.4991 };
 
@@ -118,7 +123,12 @@ function MapController({
 
 interface MapViewProps {
   apiKey: string | null;
-  listings: Listing[]; // already filtered
+  listings: Listing[]; // already filtered + coord-enriched
+  /** All listings — the geocode queue works ahead of the current filter. */
+  geocodeItems: { id: string; address: string }[];
+  geocodeProgress: GeocodeProgress | null;
+  onGeocodeResult(id: string, coords: Coords): void;
+  onGeocodeProgress(p: GeocodeProgress): void;
   selectedId: string | null;
   onSelect(id: string | null): void;
   onShowCard(id: string): void;
@@ -127,6 +137,10 @@ interface MapViewProps {
 export function MapView({
   apiKey,
   listings,
+  geocodeItems,
+  geocodeProgress,
+  onGeocodeResult,
+  onGeocodeProgress,
   selectedId,
   onSelect,
   onShowCard,
@@ -138,7 +152,8 @@ export function MapView({
       <div className="map-placeholder" data-testid="map-placeholder">
         <p>
           Карта отключена: не задан <code>GOOGLE_MAPS_API_KEY</code> в{" "}
-          <code>.env</code>.
+          <code>.env</code>. Без ключа координаты не определяются — маркеров
+          нет.
         </p>
       </div>
     );
@@ -168,6 +183,23 @@ export function MapView({
         ))}
         <MapController listings={withCoords} selectedId={selectedId} />
       </Map>
+      <GeocoderQueue
+        items={geocodeItems}
+        onResult={onGeocodeResult}
+        onProgress={onGeocodeProgress}
+      />
+      {geocodeProgress && (
+        <div
+          className={`geocode-badge${geocodeProgress.running ? "" : " done"}`}
+          data-testid="geocode-progress"
+        >
+          {geocodeProgress.running
+            ? `Геокодирование: ${geocodeProgress.done}/${geocodeProgress.total}…`
+            : `Адреса: ${geocodeProgress.total - geocodeProgress.failed}/${geocodeProgress.total} на карте`}
+          {geocodeProgress.failed > 0 &&
+            ` · не найдено: ${geocodeProgress.failed}`}
+        </div>
+      )}
     </APIProvider>
   );
 }

@@ -125,6 +125,18 @@ export function FiltersBar({ listings, filters, onChange, onReset }: Props) {
             </option>
           ))}
         </select>
+
+        {filters.contact && (
+          <button
+            type="button"
+            className="chip active contact-chip"
+            data-testid="filter-contact-clear"
+            title="Снять фильтр по контакту"
+            onClick={() => set({ contact: null })}
+          >
+            Контакт: {filters.contact} ✕
+          </button>
+        )}
       </div>
 
       <div className="filters-row">

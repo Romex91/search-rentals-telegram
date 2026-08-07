@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { AmenityKey, Listing } from "../../shared/types.js";
 import { fmtDate, fmtNumber, fmtPrice, plural } from "../lib/format.js";
+import { PhotoGrid } from "./PhotoGrid.js";
 
 const AMENITY_SHORT: Record<AmenityKey, string> = {
   dishwasher: "посудомойка",
@@ -21,9 +22,21 @@ interface Props {
   usdRate: number;
   selected: boolean;
   onLocate(id: string): void;
+  onOpenPhotos(photos: string[], index: number): void;
+  /** Listings sharing this card's contact (including this one). */
+  sameContactCount?: number;
+  onFilterByContact?(): void;
 }
 
-export function ListingCard({ listing: l, usdRate, selected, onLocate }: Props) {
+export function ListingCard({
+  listing: l,
+  usdRate,
+  selected,
+  onLocate,
+  onOpenPhotos,
+  sameContactCount = 1,
+  onFilterByContact,
+}: Props) {
   const [expanded, setExpanded] = useState(false);
 
   const trueAmenities = (Object.keys(AMENITY_SHORT) as AmenityKey[]).filter(
@@ -84,20 +97,11 @@ export function ListingCard({ listing: l, usdRate, selected, onLocate }: Props) 
 
       {l.address && <div className="card-address">📍 {l.address}</div>}
 
-      {l.photos.length > 0 && (
-        <div className="thumbs">
-          {l.photos.map((thumb, i) => (
-            <a
-              key={thumb}
-              href={l.fullPhotos[i] ?? thumb}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <img loading="lazy" src={thumb} alt="" />
-            </a>
-          ))}
-        </div>
-      )}
+      <PhotoGrid
+        thumbs={l.photos}
+        onOpen={(index) => onOpenPhotos(l.fullPhotos, index)}
+      />
+
 
       {(trueAmenities.length > 0 || falseAmenities.length > 0) && (
         <div className="amenity-chips">
@@ -151,6 +155,17 @@ export function ListingCard({ listing: l, usdRate, selected, onLocate }: Props) 
           <a className="link-btn" href={`tel:${l.contact.phone}`}>
             {l.contact.phone}
           </a>
+        )}
+        {sameContactCount > 1 && onFilterByContact && (
+          <button
+            type="button"
+            className="link-btn"
+            data-testid="listing-more-from-contact"
+            title="Показать все объявления этого контакта"
+            onClick={onFilterByContact}
+          >
+            Ещё {sameContactCount - 1} от этого контакта
+          </button>
         )}
       </div>
 

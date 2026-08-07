@@ -1,36 +1,36 @@
 import fs from "node:fs";
-import path from "node:path";
 import type {
   AmenityKey,
   AppData,
   Listing,
   RawListing,
+  SourceInfo,
 } from "../shared/types.js";
 import { AMENITY_KEYS } from "../shared/types.js";
 import type { ExtractedListing } from "./03-extract.js";
-import type { GeoResult } from "./04-geocode.js";
 import { usdRate } from "./lib/env.js";
 import {
   LISTINGS_EXTRACTED_JSON,
   LISTINGS_FINAL_JSON,
-  LISTINGS_GEO_JSON,
   LISTINGS_RAW_JSON,
+  SOURCES_JSON,
 } from "./lib/paths.js";
-
-function photoUrl(exportRelative: string): string {
-  // "photos/photo_134681@01-07-2026_09-58-02.jpg" → "/photos/photo_...jpg"
-  return `/photos/${encodeURIComponent(path.basename(exportRelative))}`;
-}
 
 // Post-parse sanity clamps for AI price output.
 function clampPrice(
   amount: number | null,
   currency: "AMD" | "USD" | null,
-): number | null {
-  if (amount == null) return null;
-  if (currency === "AMD" && (amount < 50_000 || amount > 10_000_000)) return null;
-  if (currency === "USD" && (amount < 150 || amount > 20_000)) return null;
-  return amount;
+): { amount: number | null; currency: "AMD" | "USD" | null } {
+  if (amount == null) return { amount: null, currency };
+  // AMD-magnitude number mislabeled as USD (no Yerevan rental is $50k/month).
+  if (currency === "USD" && amount >= 50_000) currency = "AMD";
+  if (currency === "AMD" && (amount < 50_000 || amount > 10_000_000)) {
+    return { amount: null, currency: null };
+  }
+  if (currency === "USD" && (amount < 150 || amount > 20_000)) {
+    return { amount: null, currency: null };
+  }
+  return { amount, currency };
 }
 
 function main(): void {
@@ -44,24 +44,21 @@ function main(): void {
       ) as ExtractedListing[]
     ).map((e) => [e.id, e]),
   );
-  const geo = new Map(
-    (JSON.parse(fs.readFileSync(LISTINGS_GEO_JSON, "utf8")) as GeoResult[]).map(
-      (g) => [g.id, g],
-    ),
-  );
-
   const rate = usdRate();
   const warnings: string[] = [];
 
   const listings: Listing[] = raw.map((l) => {
     const ex = extracted.get(l.id);
-    const g = geo.get(l.id);
 
-    const currency = ex?.price?.currency ?? null;
-    const amount = clampPrice(ex?.price?.amount ?? null, currency);
+    const clamped = clampPrice(
+      ex?.price?.amount ?? null,
+      ex?.price?.currency ?? null,
+    );
+    const amount = clamped.amount;
+    const currency = clamped.currency;
     if (amount === null && ex?.price?.amount != null) {
       warnings.push(
-        `${l.id}: price ${ex.price.amount} ${currency ?? "?"} outside sane range — dropped`,
+        `${l.id}: price ${ex.price.amount} ${ex?.price?.currency ?? "?"} outside sane range — dropped`,
       );
     }
     const priceAmd =
@@ -88,8 +85,9 @@ function main(): void {
       firstSeen: l.firstSeen,
       lastSeen: l.lastSeen,
       repostCount: l.repostCount,
-      photos: l.photos.map((p) => photoUrl(p.thumb)),
-      fullPhotos: l.photos.map((p) => photoUrl(p.full)),
+      // Already server URL paths (/photos/<sourceId>/<file>) since stage 1.
+      photos: l.photos.map((p) => p.thumb),
+      fullPhotos: l.photos.map((p) => p.full),
       contact: l.contact,
       rooms: ex?.raf?.rooms ?? null,
       isStudio: ex?.raf?.is_studio ?? false,
@@ -107,18 +105,26 @@ function main(): void {
       district: ex?.address?.district ?? null,
       address:
         ex?.address?.raw_address ?? ex?.address?.normalized_address ?? null,
-      lat: g?.lat ?? null,
-      lng: g?.lng ?? null,
-      geoPrecision: g?.geoPrecision ?? "none",
+      // Geocoding happens in the browser (referer-restricted keys only work
+      // there); geoAddress is the geocoder-friendly form.
+      geoAddress: ex?.address?.normalized_address ?? null,
+      lat: null,
+      lng: null,
+      geoPrecision: "none",
       amenities,
     };
   });
+
+  const sources = JSON.parse(
+    fs.readFileSync(SOURCES_JSON, "utf8"),
+  ) as SourceInfo[];
 
   const data: AppData = {
     meta: {
       generatedAt: new Date().toISOString(),
       usdRate: rate,
       total: listings.length,
+      sources,
     },
     listings,
   };
@@ -134,9 +140,8 @@ function main(): void {
   console.log(`  rooms:      ${pct(c((l) => l.rooms != null))}`);
   console.log(`  area:       ${pct(c((l) => l.area != null))}`);
   console.log(`  district:   ${pct(c((l) => l.district != null))}`);
-  console.log(`  coords:     ${pct(c((l) => l.lat != null))}`);
   console.log(
-    `  geo exact/street: ${pct(c((l) => l.geoPrecision === "exact" || l.geoPrecision === "street"))}`,
+    `  geo address (browser geocoding input): ${pct(c((l) => l.geoAddress != null))}`,
   );
   console.log(
     `  dishwasher true:  ${c((l) => l.amenities.dishwasher === true)} listings`,

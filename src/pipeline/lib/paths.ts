@@ -12,6 +12,11 @@ export const BUILD_DIR = path.join(ROOT, "build");
 export const CACHE_DIR = path.join(ROOT, "cache");
 
 export const MESSAGES_JSON = path.join(BUILD_DIR, "messages.json");
+export const SOURCES_JSON = path.join(BUILD_DIR, "sources.json");
+export const EXTRACT_PROGRESS_JSON = path.join(
+  BUILD_DIR,
+  "extract-progress.json",
+);
 export const LISTINGS_RAW_JSON = path.join(BUILD_DIR, "listings.raw.json");
 export const LISTINGS_EXTRACTED_JSON = path.join(
   BUILD_DIR,

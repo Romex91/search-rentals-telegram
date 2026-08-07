@@ -1,8 +1,14 @@
 import express from "express";
 import fs from "node:fs";
 import path from "node:path";
+import type { SourceInfo } from "../shared/types.js";
 import { env, loadEnv, usdRate } from "../pipeline/lib/env.js";
-import { EXPORT_DIR, LISTINGS_FINAL_JSON, ROOT } from "../pipeline/lib/paths.js";
+import {
+  EXTRACT_PROGRESS_JSON,
+  LISTINGS_FINAL_JSON,
+  ROOT,
+  SOURCES_JSON,
+} from "../pipeline/lib/paths.js";
 
 loadEnv();
 
@@ -28,13 +34,39 @@ app.get("/api/listings", (_req, res) => {
   res.sendFile(LISTINGS_FINAL_JSON);
 });
 
-app.use(
-  "/photos",
-  express.static(path.join(EXPORT_DIR, "photos"), {
-    immutable: true,
-    maxAge: "30d",
-  }),
-);
+app.get("/api/progress", (_req, res) => {
+  if (!fs.existsSync(EXTRACT_PROGRESS_JSON)) {
+    res.json({
+      running: false,
+      total: 0,
+      done: 0,
+      failed: 0,
+      cacheHits: 0,
+      startedAt: null,
+      updatedAt: null,
+    });
+    return;
+  }
+  res.setHeader("Cache-Control", "no-store");
+  res.sendFile(EXTRACT_PROGRESS_JSON);
+});
+
+// One photo mount per discovered export: /photos/<sourceId>/<file>
+if (fs.existsSync(SOURCES_JSON)) {
+  const sources = JSON.parse(
+    fs.readFileSync(SOURCES_JSON, "utf8"),
+  ) as SourceInfo[];
+  for (const s of sources) {
+    const dir = path.join(s.path, "photos");
+    if (fs.existsSync(dir)) {
+      app.use(
+        `/photos/${s.id}`,
+        express.static(dir, { immutable: true, maxAge: "30d" }),
+      );
+      console.log(`photos: /photos/${s.id} → ${dir}`);
+    }
+  }
+}
 
 app.use(express.static(DIST));
 

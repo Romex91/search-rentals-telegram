@@ -1,7 +1,11 @@
 import fs from "node:fs";
-import type { RawListing, RawMessage } from "../shared/types.js";
+import type { RawListing, RawMessage, SourceInfo } from "../shared/types.js";
 import { sha256 } from "./lib/cache.js";
-import { LISTINGS_RAW_JSON, MESSAGES_JSON } from "./lib/paths.js";
+import {
+  LISTINGS_RAW_JSON,
+  MESSAGES_JSON,
+  SOURCES_JSON,
+} from "./lib/paths.js";
 
 interface Post {
   message: RawMessage;
@@ -108,14 +112,45 @@ function main(): void {
   const messages = JSON.parse(
     fs.readFileSync(MESSAGES_JSON, "utf8"),
   ) as RawMessage[];
+  const sources = JSON.parse(
+    fs.readFileSync(SOURCES_JSON, "utf8"),
+  ) as SourceInfo[];
 
-  const { posts, orphanPhotoClusters } = buildPosts(messages);
+  // Album clustering only makes sense within one export — build posts per source.
+  const posts: Post[] = [];
+  let orphanPhotoClusters = 0;
+  for (const source of sources) {
+    const own = messages
+      .filter((m) => m.sourceId === source.id)
+      .sort((a, b) => a.id - b.id);
+    const r = buildPosts(own);
+    posts.push(...r.posts);
+    orphanPhotoClusters += r.orphanPhotoClusters;
+  }
+
+  // The same channel exported twice overlaps — the same message id may appear
+  // in several sources. Keep the copy from the most recently exported source.
+  const exportedAt = new Map(sources.map((s) => [s.id, s.exportedAt]));
+  const byMessageId = new Map<number, Post>();
+  let crossSourceDupes = 0;
+  for (const post of posts) {
+    const existing = byMessageId.get(post.message.id);
+    if (!existing) {
+      byMessageId.set(post.message.id, post);
+      continue;
+    }
+    crossSourceDupes++;
+    const a = exportedAt.get(existing.message.sourceId) ?? "";
+    const b = exportedAt.get(post.message.sourceId) ?? "";
+    if (b > a) byMessageId.set(post.message.id, post);
+  }
+  const dedupedPosts = [...byMessageId.values()];
   const postsWithoutPhotos = posts.filter((p) => p.photos.length === 0).length;
 
   // Group posts into listings.
   const groups = new Map<string, Post[]>();
   let codedPosts = 0;
-  for (const post of posts) {
+  for (const post of dedupedPosts) {
     const code = extractCode(post.message.text!);
     if (code) codedPosts++;
     const key = code ?? `fp-${fingerprint(post.message.text!).slice(0, 12)}`;
@@ -159,7 +194,9 @@ function main(): void {
     );
   }
 
-  console.log(`posts: ${posts.length} (coded: ${codedPosts})`);
+  console.log(
+    `posts: ${posts.length}, cross-source duplicates dropped: ${crossSourceDupes}, unique: ${dedupedPosts.length} (coded: ${codedPosts})`,
+  );
   console.log(`orphan photo-only clusters: ${orphanPhotoClusters}`);
   console.log(`posts without photos: ${postsWithoutPhotos}`);
   console.log(`listings: ${listings.length}`);
@@ -178,10 +215,12 @@ function main(): void {
       .join(" ")}`,
   );
 
-  if (posts.length !== 1562) {
-    throw new Error(`expected 1562 posts, got ${posts.length}`);
+  if (dedupedPosts.length < 1562) {
+    throw new Error(
+      `expected at least the 1562 HTML-export posts, got ${dedupedPosts.length}`,
+    );
   }
-  if (coded.length < 250 || coded.length > 400) {
+  if (coded.length < 250 || coded.length > 600) {
     throw new Error(`coded listings out of expected range: ${coded.length}`);
   }
 
