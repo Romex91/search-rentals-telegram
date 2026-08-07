@@ -53,7 +53,9 @@ export class SyncManager {
       return;
     }
     this.stableTicks++;
-    if (this.stableTicks < 2) return;
+    // Telegram Desktop writes exports with long pauses — require 30s of
+    // quiet (6 ticks × 5s) before treating the change as complete.
+    if (this.stableTicks < 6) return;
     await this.sync(sig);
   }
 
